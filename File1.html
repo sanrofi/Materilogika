@@ -1,0 +1,545 @@
+import React, { useState, useEffect } from "react";
+
+// LOGIKA QUEST - Single-file React component
+// Siap dipakai di AI Coding Canva: copy-paste ke editor React/JS
+// Fitur: input nama & kelas, 12 level (bab), penjelasan, contoh, 10 soal PG per bab,
+// scoreboard akhir menampilkan nama, kelas, waktu, dan jumlah benar.
+
+export default function LogikaQuest() {
+  // User info
+  const [name, setName] = useState("");
+  const [kelas, setKelas] = useState("");
+
+  // Game state
+  const [started, setStarted] = useState(false);
+  const [levelIndex, setLevelIndex] = useState(null); // null = menu
+  const [qIndex, setQIndex] = useState(0);
+  const [score, setScore] = useState(0);
+  const [answered, setAnswered] = useState(false);
+  const [lastCorrect, setLastCorrect] = useState(null);
+  const [showFinal, setShowFinal] = useState(false);
+  const [startTime, setStartTime] = useState(null);
+  const [endTime, setEndTime] = useState(null);
+
+  // small UX
+  const [hintVisible, setHintVisible] = useState(false);
+
+  // Data: 12 levels, each with penjelasan, contoh, 10 soal
+  const levels = [
+    {
+      title: "Mengenal Pernyataan",
+      explanation:
+        "Pernyataan adalah kalimat yang dapat bernilai benar (T) atau salah (F). Kalimat tanya, perintah, atau ucapan perasaan bukan pernyataan.",
+      examples: [
+        "2 + 3 = 5 → benar",
+        "Banjarmasin adalah ibu kota Jawa Barat → salah",
+        "Berapa umurmu? → bukan pernyataan"
+      ],
+      questions: [
+        {
+          q: "Manakah dari berikut yang merupakan pernyataan?",
+          options: [
+            "Tutup pintunya!",
+            "5 adalah bilangan prima",
+            "Siapa nama kamu?",
+            "Wah, indah sekali!"
+          ],
+          a: 1
+        },
+        {
+          q: "Pernyataan yang bernilai benar adalah:",
+          options: ["2+2=5","3 adalah bilangan ganjil","7 adalah bilangan prima","Semua mamalia bertelur"],
+          a: 2
+        },
+        { q: "Kalimat 'Siapa yang datang?' termasuk:", options: ["Pernyataan","Pertanyaan","Perintah","Keterangan"], a: 1 },
+        { q: "'Jarum jam bergerak searah jarum jam' bernilai:", options: ["Benar","Salah","Tergantung","Bukan Pernyataan"], a: 0 },
+        { q: "Pernyataan: '2^3 = 8' → nilai: ", options: ["Benar","Salah","Belum tentu","Tergantung"], a: 0 },
+        { q: "'Jangan berisik!' merupakan:", options: ["Pernyataan","Perintah","Pertanyaan","Opini"], a: 1 },
+        { q: "'Ada 30 siswa di kelas ini' bila diketahui 30 benar maka kalimat itu adalah:", options: ["Pernyataan benar","Pernyataan salah","Bukan pernyataan","Kontradiksi"], a: 0 },
+        { q: "Mana yang bukan pernyataan?", options: ["Hari ini hujan","Apakah besok libur?","2+1=3","Bulan mengelilingi bumi"], a: 1 },
+        { q: "'Semua bilangan genap habis dibagi 2' merupakan:", options: ["Pernyataan benar","Pernyataan salah","Opini","Pertanyaan"], a: 0 },
+        { q: "'X > 5' tanpa konteks merupakan:", options: ["Pernyataan","Bukan Pernyataan","Pernyataan Tergantung Variabel","Salah"], a: 1 }
+      ]
+    },
+
+    {
+      title: "Notasi Pernyataan (p, q, r)",
+      explanation:
+        "Dalam logika, pernyataan disingkat menggunakan huruf kecil seperti p, q, r untuk menyederhanakan penulisan dan analisis.",
+      examples: ["p: 2+2=4","q: 3>5","r: hari ini hujan"],
+      questions: [
+        { q: "Jika p: '2+2=4' dan q: '3>5', maka p bernilai?", options: ["Benar","Salah","Tergantung","Tidak Pernyataan"], a: 0 },
+        { q: "Notasi p, q, r biasa dipakai untuk: ", options: ["Angka","Pernyataan","Gambar","Jumlah"], a: 1 },
+        { q: "Jika r = 'x adalah bilangan genap', r menyatakan: ", options: ["Variabel","Pernyataan","Operator","Fungsi"], a: 1 },
+        { q: "Notasi p,q berguna untuk: ", options: ["Memanjangkan kalimat","Menyederhanakan bentuk logika","Mengganti angka","Membuat soal"], a: 1 },
+        { q: "Dalam simbol, " + "p" + " → q" + " artinya?", options: ["p dan q","p atau q","Jika p maka q","p ekivalen q"], a: 2 },
+        { q: "Huruf p,q,r biasanya merepresentasikan: ", options: ["Operator","Pernyataan atom","Kuantor","Nilai numerik"], a: 1 },
+        { q: "Jika p benar dan q salah, notasi (p ∧ q) bernilai: ", options: ["Benar","Salah","Tergantung","Setengah"], a: 1 },
+        { q: "Notasi '¬p' berarti: ", options: ["p juga","Tidak p (negasi)","p atau q","p dan q"], a: 1 },
+        { q: "Memakai notasi p,q mempermudah: ", options: ["Mencetak soal","Analisis bentuk logika","Menggambar grafik","Mengurutkan"], a: 1 },
+        { q: "Jika p: 'aku belajar', q: 'aku lulus', p → q berarti: ", options: ["Jika aku lulus maka aku belajar","Jika aku belajar maka aku lulus","Aku lulus dan belajar","Aku belajar atau lulus"], a: 1 }
+      ]
+    },
+
+    {
+      title: "Negasi",
+      explanation:
+        "Negasi adalah penyangkalan suatu pernyataan. Jika p benar, maka ¬p salah; jika p salah, maka ¬p benar.",
+      examples: ["p: 2+2=4 → ¬p: 2+2≠4","p: hari hujan → ¬p: hari tidak hujan"],
+      questions: [
+        { q: "Negasi dari pernyataan '2+3=5' adalah:", options: ["2+3=5","2+3≠5","2+3>5","2+3<5"], a: 1 },
+        { q: "Jika p benar, maka ¬p bernilai: ", options: ["Benar","Salah","Tergantung","Tidak Diketahui"], a: 1 },
+        { q: "Negasi dari 'Semua siswa hadir' adalah: ", options: ["Semua siswa tidak hadir","Ada siswa yang tidak hadir","Tidak ada siswa yang hadir","Semua siswa terlambat"], a: 1 },
+        { q: "Jika p: 'makanan panas', ¬p adalah: ", options: ["makanan panas","makanan tidak panas","makanan enak","makanan hangat"], a: 1 },
+        { q: "Negasi dari '2 > 3' adalah: ", options: ["2 > 3","2 ≤ 3","2 < 3","2 = 3"], a: 1 },
+        { q: "Negasi dari pernyataan 'Aku lapar' adalah: ", options: ["Aku lapar","Aku tidak lapar","Aku sangat lapar","Aku ingin makan"], a: 1 },
+        { q: "Jika ¬p benar maka p: ", options: ["Benar","Salah","Tergantung","Tidak Pernyataan"], a: 1 },
+        { q: "Negasi dari 'Ada angka genap yang lebih dari 2' adalah: ", options: ["Tidak ada angka genap","Semua angka genap ≤ 2","Tidak ada angka ganjil","Ada angka ganjil"], a: 1 },
+        { q: "Notasi negasi yang benar adalah: ", options: ["~p atau ¬p","p~","!p saja","p?"], a: 0 },
+        { q: "Negasi dari 'Semua tempat aman' =", options: ["Beberapa tempat tidak aman","Semua tempat tidak aman","Tidak ada tempat aman","Tidak dapat ditentukan"], a: 0 }
+      ]
+    },
+
+    {
+      title: "Konjungsi (p ∧ q)",
+      explanation:
+        "Konjungsi (p ∧ q) bernilai benar hanya jika kedua p dan q bernilai benar. Jika salah satu salah, hasilnya salah.",
+      examples: ["p: hujan, q: jalan basah → p ∧ q: hujan dan jalan basah"],
+      questions: [
+        { q: "Jika p benar dan q benar, p ∧ q bernilai: ", options: ["Benar","Salah","Tergantung","Tidak Pernyataan"], a: 0 },
+        { q: "Jika p benar dan q salah, p ∧ q bernilai: ", options: ["Benar","Salah","Tergantung","Tidak Pernyataan"], a: 1 },
+        { q: "Konjungsi adalah operator yang berarti: ", options: ["Dan","Atau","Jika... maka","Jika dan hanya jika"], a: 0 },
+        { q: "p ∧ q bernilai salah bila: ", options: ["p salah atau q salah","p benar dan q benar","p tidak pernyataan","q bukan pernyataan"], a: 0 },
+        { q: "Konjungsi (p ∧ q) dari p: 'saya belajar', q: 'saya tidur' saat keduanya benar → bernilai:", options: ["Benar","Salah","Bergantung Waktu","Tidak Pernyataan"], a: 1 },
+        { q: "Operator simbol untuk konjungsi adalah: ", options: ["∧","∨","→","↔"], a: 0 },
+        { q: "Jika p salah dan q salah, p ∧ q: ", options: ["Benar","Salah","Tergantung","Setengah"], a: 1 },
+        { q: "Konjungsi digunakan untuk menyatakan: ", options: ["keduanya benar","salah satu benar","sebab akibat","ekivalensi"], a: 0 },
+        { q: "p ∧ (q ∧ r) ekuivalen dengan?", options: ["(p ∧ q) ∧ r","p ∨ q ∨ r","p → q → r","Tidak sama"], a: 0 },
+        { q: "Jika p: 'x>0' dan q: 'x<5' maka p ∧ q menunjukkan: ", options: ["0 < x < 5","x ≤ 0","x ≥ 5","Tidak dapat ditentukan"], a: 0 }
+      ]
+    },
+
+    {
+      title: "Disjungsi (p ∨ q)",
+      explanation:
+        "Disjungsi (p ∨ q) bernilai benar jika paling tidak salah satu dari p atau q benar. Ada disjungsi inklusif (atau) dan disjungsi eksklusif (atau tapi tidak keduanya).",
+      examples: ["p: hujan, q: payung dibawa → p ∨ q: hujan atau payung dibawa"],
+      questions: [
+        { q: "p ∨ q bernilai salah hanya jika: ", options: ["p dan q salah","p benar","q benar","kedua benar"], a: 0 },
+        { q: "Disjungsi inklusif berbeda dengan disjungsi eksklusif karena: ", options: ["inklusi memperbolehkan kedua benar","eksklusif memperbolehkan kedua benar","sama saja","tidak ada bedanya"], a: 0 },
+        { q: "Operator simbol untuk disjungsi adalah: ", options: ["∨","∧","→","↔"], a: 0 },
+        { q: "Jika p salah dan q benar, p ∨ q bernilai: ", options: ["Benar","Salah","Tergantung","Bukan Pernyataan"], a: 0 },
+        { q: "p ∨ q ekuivalen dengan?", options: ["Tidak sama dengan p ∧ q","Sama ketika p dan q tidak berbarengan","Sama dengan implikasi","Sama dengan biimplikasi"], a: 0 },
+        { q: "Jika p: 'libur' dan q: 'kerja', p ∨ q saat libur benar → hasil: ", options: ["Benar","Salah","Tergantung","Tidak Pernyataan"], a: 0 },
+        { q: "Disjungsi eksklusif (XOR) bernilai benar bila: ", options: ["Hanya satu dari p atau q benar","Keduanya benar","Keduanya salah","Tidak Pernyataan"], a: 0 },
+        { q: "p ∨ (q ∨ r) ekuivalen dengan: ", options: ["(p ∨ q) ∨ r","p ∧ q ∧ r","p → q → r","Tidak sama"], a: 0 },
+        { q: "Jika p benar dan q benar, p ∨ q (inklusif) bernilai: ", options: ["Benar","Salah","Tergantung","Ambigu"], a: 0 },
+        { q: "Disjungsi sering dipakai untuk menyatakan: ", options: ["pilihan atau kondisi alternatif","keduanya harus terjadi","sebab akibat","ekivalensi"], a: 0 }
+      ]
+    },
+
+    {
+      title: "Implikasi (p → q)",
+      explanation:
+        "Implikasi p → q biasanya dibaca 'jika p maka q'. Implikasi salah hanya ketika p benar dan q salah; dalam kasus p salah, implikasi dianggap benar (material implication).",
+      examples: ["p: hujan, q: jalan basah → jika hujan maka jalan basah"],
+      questions: [
+        { q: "Implikasi p → q salah hanya jika: ", options: ["p benar dan q salah","p salah dan q benar","p benar dan q benar","p salah dan q salah"], a: 0 },
+        { q: "Jika p salah, p → q bernilai: ", options: ["Benar","Salah","Tergantung","Tidak Pernyataan"], a: 0 },
+        { q: "Bentuk bacaan p → q adalah: ", options: ["Jika p maka q","p dan q","p atau q","p ekivalen q"], a: 0 },
+        { q: "Jika p: 'belajar' dan q: 'lulus', p → q bila p benar dan q salah → hasil: ", options: ["Salah","Benar","Tergantung","Tidak Pernyataan"], a: 0 },
+        { q: "Implikasi sering digunakan untuk menyatakan: ", options: ["sebab-akibat","pilihan","keduanya benar","negasi"], a: 0 },
+        { q: "Jika p dan q keduanya salah, p → q bernilai: ", options: ["Benar","Salah","Tergantung","Ambigu"], a: 0 },
+        { q: "p → q ekuivalen secara logika dengan: ", options: ["¬p ∨ q","p ∧ ¬q","p ∨ q","¬p ∧ q"], a: 0 },
+        { q: "Jika diketahui 'Jika hujan maka basah', dan ternyata tidak hujan, implikasi: ", options: ["Tetap benar menurut logika materi","Salah","Tidak dapat ditentukan","Hilang maknanya"], a: 0 },
+        { q: "Implikasi kontrapositif dari p → q adalah: ", options: ["¬q → ¬p","q → p","¬p → ¬q","p → q"], a: 0 },
+        { q: "Dalam tabel kebenaran, berapa banyak kombinasi di mana p → q salah?", options: ["1","2","3","0"], a: 0 }
+      ]
+    },
+
+    {
+      title: "Biimplikasi (p ↔ q)",
+      explanation:
+        "Biimplikasi p ↔ q bernilai benar jika p dan q memiliki nilai sama (keduanya benar atau keduanya salah). Dibaca 'p jika dan hanya jika q'.",
+      examples: ["p: bilangan genap, q: habis dibagi 2 → p ↔ q benar"],
+      questions: [
+        { q: "p ↔ q bernilai benar bila: ", options: ["p dan q sama nilai","p benar q salah","p salah q benar","Tidak Pernyataan"], a: 0 },
+        { q: "Simbol untuk biimplikasi adalah: ", options: ["↔","→","∧","∨"], a: 0 },
+        { q: "Jika p benar dan q benar, p ↔ q bernilai: ", options: ["Benar","Salah","Tergantung","Ambigu"], a: 0 },
+        { q: "Biimplikasi cocok digunakan untuk: ", options: ["mengungkapkan ekuivalensi","sebab-akibat","pilihan","negasi"], a: 0 },
+        { q: "p ↔ q ekuivalen dengan kombinasi: ", options: ["(p → q) ∧ (q → p)","p ∧ q","p ∨ q","¬p ∧ ¬q"], a: 0 },
+        { q: "Jika p salah dan q salah, p ↔ q bernilai: ", options: ["Benar","Salah","Tergantung","Tidak Pernyataan"], a: 0 },
+        { q: "Biimplikasi juga disebut: ", options: ["ekivalensi","konjungsi","disjungsi","implikasi"], a: 0 },
+        { q: "Jika p: 'bilangan genap' dan q: 'habis dibagi 2', p ↔ q: ", options: ["Benar","Salah","Tergantung","Bukan Pernyataan"], a: 0 },
+        { q: "p ↔ q dapat dinyatakan sebagai: ", options: ["(p → q) ∧ (q → p)","p ∧ q","p ∨ q","¬p ∨ ¬q"], a: 0 },
+        { q: "Jika p benar, q salah maka p ↔ q: ", options: ["Salah","Benar","Tergantung","Ambigu"], a: 0 }
+      ]
+    },
+
+    {
+      title: "Tabel Kebenaran",
+      explanation:
+        "Tabel kebenaran menunjukkan nilai kebenaran operasi logika (∧, ∨, →, ↔, ¬) untuk semua kombinasi masukan p dan q.",
+      examples: [
+        "p q | p ∧ q | p ∨ q | p → q | p ↔ q",
+        "T T |  T   |  T   |   T   |   T",
+        "T F |  F   |  T   |   F   |   F"
+      ],
+      questions: [
+        { q: "Dalam tabel kebenaran, p=T, q=F. p ∧ q =", options: ["F","T","Tidak Pernyataan","Ambigu"], a: 0 },
+        { q: "p=T, q=F. p ∨ q =", options: ["T","F","Ambigu","Tidak Pernyataan"], a: 0 },
+        { q: "p=F, q=F. p → q =", options: ["T","F","Ambigu","Tidak Pernyataan"], a: 0 },
+        { q: "p=F, q=T. p ↔ q =", options: ["F","T","Ambigu","Tidak Pernyataan"], a: 0 },
+        { q: "Berapa kombinasi masukan untuk dua variabel p dan q?", options: ["4","2","8","16"], a: 0 },
+        { q: "p=T q=T maka p → q =", options: ["T","F","Ambigu","Tidak Pernyataan"], a: 0 },
+        { q: "p=F q=F maka p ∨ q =", options: ["F","T","Ambigu","Tidak Pernyataan"], a: 0 },
+        { q: "Dalam tabel, ¬T =", options: ["F","T","Ambigu","Tidak Pernyataan"], a: 0 },
+        { q: "p=F q=T maka p ∧ q =", options: ["F","T","Ambigu","Tidak Pernyataan"], a: 0 },
+        { q: "Tabel kebenaran membantu untuk: ", options: ["menentukan nilai logika","mengganti variabel","mengalikan","membagi"], a: 0 }
+      ]
+    },
+
+    {
+      title: "Negasi dari Gabungan (Hukum De Morgan)",
+      explanation:
+        "Hukum De Morgan: ¬(p ∧ q) ≡ ¬p ∨ ¬q dan ¬(p ∨ q) ≡ ¬p ∧ ¬q. Negasi juga dapat diterapkan pada implikasi dan biimplikasi dengan aturan khusus.",
+      examples: ["Negasi dari (p ∧ q) adalah (¬p ∨ ¬q)"],
+      questions: [
+        { q: "Negasi dari (p ∧ q) menurut De Morgan adalah:", options: ["¬p ∨ ¬q","¬p ∧ ¬q","p ∨ q","p ∧ q"], a: 0 },
+        { q: "Negasi dari (p ∨ q) adalah: ", options: ["¬p ∧ ¬q","¬p ∨ ¬q","p ∧ q","p ∨ q"], a: 0 },
+        { q: "Jika p benar q salah, ¬(p ∧ q) bernilai: ", options: ["Benar","Salah","Ambigu","Tidak Pernyataan"], a: 0 },
+        { q: "Negasi implikasi p → q secara formal setara dengan: ", options: ["p ∧ ¬q","¬p ∧ q","¬p ∧ ¬q","p ∨ ¬q"], a: 0 },
+        { q: "Negasi dari biimplikasi p ↔ q bisa ditulis sebagai: ", options: ["(p ∧ ¬q) ∨ (¬p ∧ q)","(p ∧ q) ∨ (¬p ∧ ¬q)","p ∨ q","¬p ∨ ¬q"], a: 0 },
+        { q: "Hukum De Morgan membantu mengubah: ", options: ["negasi gabungan","operasi aritmetika","fungsi trigonometri","persamaan kuadrat"], a: 0 },
+        { q: "¬(p ∧ q) ekuivalen dengan: ", options: ["¬p ∨ ¬q","¬p ∧ ¬q","p ∨ q","p ∧ q"], a: 0 },
+        { q: "Jika p dan q keduanya benar, ¬(p ∧ q) =", options: ["Salah","Benar","Ambigu","Tergantung"], a: 0 },
+        { q: "Negasi (p → q) jika setara dengan p ∧ ¬q benar maka (p → q) =", options: ["Salah","Benar","Ambigu","Tidak Pernyataan"], a: 0 },
+        { q: "Mengaplikasikan De Morgan pada pernyataan kompleks memudahkan untuk: ", options: ["menyederhanakan negasi","menghitung nilai numerik","menggambar grafik","menentukan limit"], a: 0 }
+      ]
+    },
+
+    {
+      title: "Modus Ponens, Modus Tollens, dan Silogisme",
+      explanation:
+        "Modus Ponens: dari p → q dan p, disimpulkan q. Modus Tollens: dari p → q dan ¬q, disimpulkan ¬p. Silogisme: bentuk penalaran yang menyusun premis umum dan khusus untuk mencapai kesimpulan.",
+      examples: ["Modus Ponens: Jika hujan maka basah. Hujan. Maka basah."],
+      questions: [
+        { q: "Modus Ponens bentuknya: ", options: ["p → q, p ⊢ q","p → q, q ⊢ p","p ∧ q ⊢ p","p ∨ q ⊢ q"], a: 0 },
+        { q: "Modus Tollens bentuknya: ", options: ["p → q, ¬q ⊢ ¬p","p → q, ¬p ⊢ ¬q","p → q, q ⊢ p","p → q, p ⊢ q"], a: 0 },
+        { q: "Jika 'Jika hujan maka basah' dan 'tidak basah', maka menurut modus tollens: ", options: ["tidak hujan","hujan","basah","tidak dapat ditentukan"], a: 0 },
+        { q: "Modus Ponens dipakai untuk: ", options: ["menarik kesimpulan dari premis","membuat tebakan acak","membuktikan matematika numerik","menghitung luas"], a: 0 },
+        { q: "Silogisme klasik: 'Semua manusia fana. Socrates manusia. Maka Socrates fana.' Termasuk: ", options: ["Silogisme kategorik","Modus Ponens","De Morgan","Implikasi"], a: 0 },
+        { q: "Jika p → q dan p benar maka: ", options: ["q benar","q salah","p salah","Tidak dapat ditentukan"], a: 0 },
+        { q: "Jika p → q dan ¬q benar maka: ", options: ["¬p benar","p benar","q benar","Ambigu"], a: 0 },
+        { q: "Silogisme memerlukan berapa premis minimal?", options: ["2","1","3","4"], a: 0 },
+        { q: "Contoh modus ponens: 'Jika belajar maka lulus. Belajar. Maka ...' jawaban: ", options: ["lulus","gagal","tidak belajar","tidak lulus"], a: 0 },
+        { q: "Modus tollens valid bila bentuknya: ", options: ["p → q, ¬q ⊢ ¬p","p → q, p ⊢ q","q → p, ¬p ⊢ ¬q","p ∧ q, ¬p ⊢ q"], a: 0 }
+      ]
+    },
+
+    {
+      title: "Kuantor: Eksistensial (∃) & Universal (∀)",
+      explanation:
+        "Kuantor universal (∀x P(x)) menyatakan P(x) benar untuk semua x. Kuantor eksistensial (∃x P(x)) menyatakan ada setidaknya satu x yang membuat P(x) benar.",
+      examples: ["∀x P(x): untuk semua x, P(x) benar","∃x P(x): ada x yang membuat P(x) benar"],
+      questions: [
+        { q: "∀x P(x) berarti: ", options: ["Untuk semua x P(x) benar","Ada x yang benar","Tidak ada x","Hanya satu x"], a: 0 },
+        { q: "∃x P(x) berarti: ", options: ["Ada x yang membuat P(x) benar","Semua x membuat P(x) benar","Tidak ada x","Semua salah"], a: 0 },
+        { q: "Negasi dari ∀x P(x) adalah: ", options: ["∃x ¬P(x)","∀x ¬P(x)","¬∃x P(x)","∃x P(x)"], a: 0 },
+        { q: "Negasi dari ∃x P(x) adalah: ", options: ["∀x ¬P(x)","∃x ¬P(x)","¬∀x P(x)","∀x P(x)"], a: 0 },
+        { q: "Jika domain = bilangan bulat, ∃x (x^2 = 2) bernilai: ", options: ["Salah","Benar","Tergantung","Tidak Pernyataan"], a: 0 },
+        { q: "Jika ∀x P(x) salah maka: ", options: ["Ada x sehingga ¬P(x)","Semua x benar","Tidak ada x","Semua x salah"], a: 0 },
+        { q: "Pernyataan 'Ada siswa yang lulus semua mata pelajaran' direpresentasikan: ", options: ["∃x (lulus(x))","∀x (lulus(x))","¬∃x lulus","Tidak Pernyataan"], a: 0 },
+        { q: "Kuantor sering dipakai pada: ", options: ["logika matematika","grafik","trigonometri","statistik"], a: 0 },
+        { q: "Jika domain adalah bilangan, ∃x (x > 0) bernilai: ", options: ["Benar","Salah","Tergantung","Ambigu"], a: 0 },
+        { q: "Untuk menunjukkan ¬(∀x P(x)) sama dengan: ", options: ["∃x ¬P(x)","∀x P(x)","∃x P(x)","¬∃x P(x)"], a: 0 }
+      ]
+    },
+
+    {
+      title: "Latihan Akhir (Campuran)",
+      explanation:
+        "Latihan akhir berisi campuran soal dari semua bab. Jawab sebaik mungkin — ada 10 soal final.",
+      examples: ["Contoh: jika p: '2+2=4' dan q: '3>5' maka p ∨ q = ?"],
+      questions: [
+        { q: "Jika p benar dan q salah, p → q bernilai: ", options: ["Salah","Benar","Tergantung","Ambigu"], a: 0 },
+        { q: "Negasi dari (p ∨ q) adalah: ", options: ["¬p ∧ ¬q","¬p ∨ ¬q","p ∧ q","p ∨ q"], a: 0 },
+        { q: "p ∧ q bernilai benar bila: ", options: ["keduanya benar","salah satu benar","keduanya salah","tidak ada"], a: 0 },
+        { q: "Simbol untuk kuantor universal adalah: ", options: ["∀","∃","¬","→"], a: 0 },
+        { q: "Modus tollens: dari p → q dan ¬q, kita dapat: ", options: ["¬p","p","q","¬q"], a: 0 },
+        { q: "p ↔ q bernilai benar bila: ", options: ["p dan q sama nilai","p benar q salah","p salah q benar","selalu"], a: 0 },
+        { q: "Negasi dari 'Semua anggota hadir' adalah: ", options: ["Ada anggota yang tidak hadir","Semua tidak hadir","Semua hadir","Tidak Pernyataan"], a: 0 },
+        { q: "Jika p false and q false, p ∨ q =", options: ["False","True","Ambigu","Tidak Pernyataan"], a: 0 },
+        { q: "Dalam implikasi, p → q ekuivalen dengan: ", options: ["¬p ∨ q","p ∧ q","p ∨ q","¬p ∧ q"], a: 0 },
+        { q: "Negasi simbol yang benar untuk 'not' adalah: ", options: ["¬","∧","∨","→"], a: 0 }
+      ]
+    }
+  ];
+
+  // helper to start level
+  function openLevel(i) {
+    setLevelIndex(i);
+    setQIndex(0);
+    setAnswered(false);
+    setLastCorrect(null);
+    if (!startTime) setStartTime(new Date());
+  }
+
+  function startGame() {
+    if (!name.trim() || !kelas.trim()) {
+      alert("Silakan masukkan nama dan kelas terlebih dahulu.");
+      return;
+    }
+    setStarted(true);
+    setLevelIndex(null);
+    setScore(0);
+    setQIndex(0);
+    setShowFinal(false);
+    setStartTime(new Date());
+  }
+
+  function chooseOption(idx) {
+    if (answered) return; // prevent double
+    const current = levels[levelIndex];
+    const correct = current.questions[qIndex].a;
+    const isCorrect = idx === correct;
+    setAnswered(true);
+    setLastCorrect(isCorrect);
+    if (isCorrect) setScore((s) => s + 1);
+    // small delay then allow next
+    setTimeout(() => setHintVisible(true), 300);
+  }
+
+  function nextQuestionOrFinish() {
+    setHintVisible(false);
+    setAnswered(false);
+    setLastCorrect(null);
+    const current = levels[levelIndex];
+    if (qIndex + 1 < current.questions.length) {
+      setQIndex((q) => q + 1);
+    } else {
+      // finished level
+      // move back to menu
+      setLevelIndex(null);
+    }
+  }
+
+  function finishAll() {
+    setEndTime(new Date());
+    setShowFinal(true);
+  }
+
+  function restart() {
+    setName("");
+    setKelas("");
+    setStarted(false);
+    setLevelIndex(null);
+    setQIndex(0);
+    setScore(0);
+    setAnswered(false);
+    setShowFinal(false);
+    setStartTime(null);
+    setEndTime(null);
+  }
+
+  // compute total questions answered if at menu: show per-level progress
+  function totalQuestions() {
+    return levels.reduce((acc, l) => acc + l.questions.length, 0);
+  }
+
+  // UI small components
+  const Header = () => (
+    <div style={{ padding: 12, textAlign: "center" }}>
+      <h1 style={{ margin: 0 }}>🧠 LOGIKA QUEST</h1>
+      <p style={{ margin: 4 }}>Belajar logika matematika versi game edukatif</p>
+    </div>
+  );
+
+  const StartScreen = () => (
+    <div style={{ textAlign: "center", padding: 20 }}>
+      <div style={{ marginBottom: 12 }}>
+        <label>Nama:</label>
+        <input value={name} onChange={(e) => setName(e.target.value)} style={{ marginLeft: 8 }} />
+      </div>
+      <div style={{ marginBottom: 12 }}>
+        <label>Kelas:</label>
+        <input value={kelas} onChange={(e) => setKelas(e.target.value)} style={{ marginLeft: 8 }} />
+      </div>
+      <button onClick={startGame} style={buttonStyle}>🎯 Mulai Petualangan</button>
+      <p style={{ marginTop: 10, color: "#555" }}>Tema: Game edukatif dengan level per bab.</p>
+    </div>
+  );
+
+  const Menu = () => (
+    <div style={{ padding: 10 }}>
+      <h2>Peta Petualangan</h2>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
+        {levels.map((lv, i) => (
+          <div key={i} style={cardStyle}>
+            <h3 style={{ marginTop: 0 }}>{i + 1}. {lv.title}</h3>
+            <p style={{ minHeight: 48 }}>{lv.explanation.slice(0, 120)}{lv.explanation.length > 120 ? '...' : ''}</p>
+            <p style={{ marginBottom: 8 }}><strong>Soal:</strong> {lv.questions.length}</p>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button onClick={() => openLevel(i)} style={smallButton}>Mulai</button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ marginTop: 16 }}>
+        <p>Progress: Skor saat ini <strong>{score}</strong> dari pertanyaan yang dijawab.</p>
+        <button onClick={finishAll} style={buttonStyle}>Selesaikan & Lihat Papan Skor</button>
+      </div>
+    </div>
+  );
+
+  const LevelView = ({ lv, li }) => {
+    const qi = lv.questions[qIndex];
+    return (
+      <div style={{ padding: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h2>Level {li + 1}: {lv.title}</h2>
+          <div>
+            <span style={{ marginRight: 8 }}>Nama: <strong>{name}</strong></span>
+            <span>Kelas: <strong>{kelas}</strong></span>
+          </div>
+        </div>
+
+        <div style={cardStyle}>
+          <h3>Penjelasan singkat</h3>
+          <p>{lv.explanation}</p>
+          <h4>Contoh</h4>
+          <ul>
+            {lv.examples.map((ex, i) => <li key={i}>{ex}</li>)}
+          </ul>
+        </div>
+
+        <div style={{ marginTop: 12 }}>
+          <h3>Soal {qIndex + 1} / {lv.questions.length}</h3>
+          <div style={questionBox}>
+            <p style={{ marginTop: 0 }}>{qi.q}</p>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              {qi.options.map((opt, i) => (
+                <button
+                  key={i}
+                  onClick={() => chooseOption(i)}
+                  style={{ ...optionButton, opacity: answered ? (i === qi.a ? 1 : 0.85) : 1 }}
+                >
+                  {String.fromCharCode(65 + i)}. {opt}
+                </button>
+              ))}
+            </div>
+
+            {answered && (
+              <div style={{ marginTop: 10 }}>
+                {lastCorrect ? (
+                  <div style={{ padding: 8, background: '#e6ffed', borderRadius: 6 }}>
+                    ✅ Jawaban benar! +1 poin.
+                  </div>
+                ) : (
+                  <div style={{ padding: 8, background: '#ffecec', borderRadius: 6 }}>
+                    ❌ Jawaban salah. Jawaban benar: <strong>{String.fromCharCode(65 + qi.a)}. {qi.options[qi.a]}</strong>
+                  </div>
+                )}
+
+                <div style={{ marginTop: 8, display: 'flex', gap: 8 }}>
+                  <button onClick={nextQuestionOrFinish} style={smallButton}>Lanjut</button>
+                  <button onClick={() => { setHintVisible((h) => !h); }} style={smallButton}>Penjelasan</button>
+                </div>
+
+                {hintVisible && (
+                  <div style={{ marginTop: 8, padding: 8, background: '#f8f9fb', borderRadius: 6 }}>
+                    <strong>Penjelasan singkat:</strong>
+                    <p style={{ margin: 0 }}>Periksa definisi pada bagian penjelasan. Untuk latihan, ingat rumus dan tabel kebenaran pada materi.</p>
+                  </div>
+                )}
+
+              </div>
+            )}
+
+            {!answered && (
+              <div style={{ marginTop: 8 }}>
+                <p style={{ color: '#666', margin: 0 }}>Pilih jawaban, kamu akan langsung menerima umpan balik.</p>
+              </div>
+            )}
+
+          </div>
+
+          <div style={{ marginTop: 12, display: 'flex', gap: 8 }}>
+            <button onClick={() => setLevelIndex(null)} style={smallButton}>Kembali ke Peta</button>
+            <div style={{ marginLeft: 'auto', alignSelf: 'center' }}>Skor: <strong>{score}</strong></div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const FinalScore = () => {
+    const total = totalQuestions();
+    const percent = Math.round((score / total) * 100);
+    const durationMs = (endTime ? endTime : new Date()) - (startTime ? startTime : new Date());
+    const seconds = Math.floor(durationMs / 1000);
+    const timeStr = `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+    let message = "Ayo latihan lagi untuk jadi master!";
+    if (percent >= 90) message = "🏆 Kamu Master Logika!";
+    else if (percent >= 60) message = "💡 Kamu Cerdas Logis!";
+
+    return (
+      <div style={{ padding: 12 }}>
+        <h2>Papan Skor</h2>
+        <div style={cardStyle}>
+          <p>Nama: <strong>{name}</strong></p>
+          <p>Kelas: <strong>{kelas}</strong></p>
+          <p>Jumlah Benar: <strong>{score}</strong> / {total}</p>
+          <p>Waktu: <strong>{timeStr}</strong></p>
+          <h3>{message}</h3>
+        </div>
+
+        <div style={{ marginTop: 12, display: 'flex', gap: 8 }}>
+          <button onClick={restart} style={buttonStyle}>Main Lagi</button>
+          <button onClick={() => { navigator.clipboard && navigator.clipboard.writeText(`Nama: ${name}\nKelas: ${kelas}\nSkor: ${score}/${total}\nWaktu: ${timeStr}`); alert('Hasil disalin ke clipboard!'); }} style={smallButton}>Salin Hasil</button>
+        </div>
+      </div>
+    );
+  };
+
+  // styles
+  const buttonStyle = { padding: '10px 16px', borderRadius: 10, border: 'none', background: '#0ea5a4', color: '#fff', cursor: 'pointer' };
+  const smallButton = { padding: '8px 10px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', cursor: 'pointer' };
+  const cardStyle = { padding: 12, borderRadius: 10, background: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' };
+  const questionBox = { padding: 12, borderRadius: 8, background: '#f4f8fb' };
+  const optionButton = { padding: 10, borderRadius: 8, border: '1px solid #ddd', textAlign: 'left', cursor: 'pointer', background: '#fff' };
+
+  return (
+    <div style={{ fontFamily: 'Inter, system-ui, -apple-system, Roboto, "Segoe UI", Arial', minHeight: '100vh', background: 'linear-gradient(180deg, #dbeafe, #fefce8)', padding: 20 }}>
+      <div style={{ maxWidth: 1100, margin: '0 auto' }}>
+        <Header />
+
+        {!started && <div style={cardStyle}><StartScreen /></div>}
+
+        {started && !showFinal && (
+          <div>
+            {levelIndex === null ? <Menu /> : <LevelView lv={levels[levelIndex]} li={levelIndex} />}
+          </div>
+        )}
+
+        {showFinal && <FinalScore />}
+
+        {started && !showFinal && (
+          <div style={{ position: 'fixed', right: 20, bottom: 20 }}>
+            <div style={cardStyle}>
+              <p style={{ margin: 4 }}>Nama: <strong>{name}</strong></p>
+              <p style={{ margin: 4 }}>Kelas: <strong>{kelas}</strong></p>
+              <p style={{ margin: 4 }}>Skor: <strong>{score}</strong></p>
+              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                <button onClick={() => setShowFinal(true)} style={smallButton}>Selesaikan</button>
+                <button onClick={restart} style={smallButton}>Keluar</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+      </div>
+    </div>
+  );
+}
